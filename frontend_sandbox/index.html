@@ -1,0 +1,300 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>CNC CAM 工作站前端原型</title>
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <div class="app-shell">
+      <aside class="sidebar">
+        <div class="brand-block">
+          <div class="brand-mark" aria-hidden="true">CAM</div>
+          <div>
+            <h1>CNC CAM 工作站</h1>
+            <p>DXF 到 G代码仿真分析</p>
+          </div>
+        </div>
+
+        <nav class="module-nav" aria-label="工作模块">
+          <button class="nav-item is-active" data-view="manufacture">
+            <span class="nav-icon grid-icon" aria-hidden="true"></span>
+            制造工作区
+          </button>
+          <button class="nav-item" data-view="toolpath">
+            <span class="nav-icon path-icon" aria-hidden="true"></span>
+            刀路检查
+          </button>
+          <button class="nav-item" data-view="post">
+            <span class="nav-icon code-icon" aria-hidden="true"></span>
+            后处理输出
+          </button>
+        </nav>
+
+        <section class="side-section">
+          <div class="section-header">
+            <h2>项目文件</h2>
+            <button class="icon-button" type="button" title="导入DXF" data-toast="DXF 图纸已进入预览队列">
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M12 5v14M5 12h14" />
+              </svg>
+            </button>
+          </div>
+          <div class="file-card is-selected">
+            <span class="file-type">DXF</span>
+            <div>
+              <strong>circle_arc.dxf</strong>
+              <small>4 图元 / X0~80 Y0~62</small>
+            </div>
+          </div>
+          <div class="file-card">
+            <span class="file-type nc">NC</span>
+            <div>
+              <strong>sample.nc</strong>
+              <small>有效 42 / 总 47 行</small>
+            </div>
+          </div>
+        </section>
+
+        <section class="side-section">
+          <div class="section-header">
+            <h2>图层与工序</h2>
+            <span class="counter">3</span>
+          </div>
+          <label class="layer-row">
+            <input type="checkbox" checked />
+            <span class="layer-swatch cut"></span>
+            外轮廓切削
+            <small>G1</small>
+          </label>
+          <label class="layer-row">
+            <input type="checkbox" checked />
+            <span class="layer-swatch arc"></span>
+            圆弧插补
+            <small>G2/G3</small>
+          </label>
+          <label class="layer-row">
+            <input type="checkbox" checked />
+            <span class="layer-swatch rapid"></span>
+            快速移动
+            <small>G0</small>
+          </label>
+        </section>
+
+        <section class="side-section machine-state">
+          <div class="section-header">
+            <h2>机床状态</h2>
+            <span class="status-dot"></span>
+          </div>
+          <div class="mini-metrics">
+            <div>
+              <span>主轴</span>
+              <strong id="spindleReadout">12000 rpm</strong>
+            </div>
+            <div>
+              <span>进给</span>
+              <strong id="feedReadout">300 mm/min</strong>
+            </div>
+            <div>
+              <span>平面</span>
+              <strong id="planeReadout">G18 XZ</strong>
+            </div>
+            <div>
+              <span>报警</span>
+              <strong class="warning">2 条</strong>
+            </div>
+          </div>
+        </section>
+      </aside>
+
+      <main class="workspace">
+        <header class="topbar">
+          <div>
+            <p class="context-label">当前任务</p>
+            <h2>车削模式 · 外轮廓圆弧插补仿真</h2>
+          </div>
+          <div class="top-actions">
+            <button class="secondary-button" type="button" data-toast="视图已适配当前刀路">适配视图</button>
+            <button class="secondary-button" type="button" data-toast="G代码已写入编辑器">生成G代码</button>
+            <button class="primary-button" type="button" id="simulateButton">开始仿真</button>
+          </div>
+        </header>
+
+        <section class="canvas-panel">
+          <div class="panel-toolbar">
+            <div>
+              <h3>二维刀路画布</h3>
+              <p>G0 快移 / G1 切削 / G2-G3 圆弧 / 起点终点</p>
+            </div>
+            <div class="toolbar-group" aria-label="画布工具">
+              <button class="tool-button is-active" type="button" title="选择">选择</button>
+              <button class="tool-button" type="button" title="平移">平移</button>
+              <button class="tool-button" type="button" title="测量">测量</button>
+              <button class="tool-button" type="button" title="报警">报警</button>
+            </div>
+          </div>
+          <div class="canvas-wrap">
+            <canvas id="toolpathCanvas" width="980" height="600" aria-label="二维G代码刀路画布"></canvas>
+            <div class="axis-hud">
+              <span>WCS G54</span>
+              <strong>X 80.000 / Z -1.000</strong>
+            </div>
+            <div class="legend">
+              <span><i class="rapid-line"></i>G0 快移</span>
+              <span><i class="cut-line"></i>G1 切削</span>
+              <span><i class="arc-line"></i>G2/G3 圆弧</span>
+            </div>
+          </div>
+        </section>
+
+        <section class="bottom-dock">
+          <article class="editor-panel">
+            <div class="dock-header">
+              <h3>G代码编辑器</h3>
+              <span>Fanuc / mm / absolute</span>
+            </div>
+            <pre class="code-editor" id="codeEditor"><code>N001 G21
+N002 G90
+N003 G18
+N004 G0 X0 Z5
+N005 G0 X0 Z0
+N006 G1 X80 F300
+N007 G2 X80 Z-40 I0 K-20
+N008 G1 X20 Z-60
+N009 G3 X0 Z-40 I-10 K10
+N010 G0 Z5
+N011 M30</code></pre>
+          </article>
+
+          <article class="timeline-panel">
+            <div class="dock-header">
+              <h3>仿真时间线</h3>
+              <span id="lineReadout">当前行 N001</span>
+            </div>
+            <div class="timeline">
+              <div class="timeline-track">
+                <div class="timeline-progress" id="timelineProgress"></div>
+              </div>
+              <div class="timeline-ticks">
+                <span>N001</span>
+                <span>N004</span>
+                <span>N007</span>
+                <span>N011</span>
+              </div>
+            </div>
+            <div class="playback-row">
+              <button class="icon-button large" type="button" id="playButton" title="播放/暂停">
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M8 5v14l11-7z" />
+                </svg>
+              </button>
+              <div class="metric-strip">
+                <div><span>路径长度</span><strong id="pathLength">154.832 mm</strong></div>
+                <div><span>当前坐标</span><strong id="positionReadout">X0.000 Z5.000</strong></div>
+                <div><span>解析状态</span><strong class="success">成功</strong></div>
+                <div><span>循环时间</span><strong id="cycleTime">00:00.0</strong></div>
+              </div>
+            </div>
+          </article>
+        </section>
+      </main>
+
+      <aside class="inspector">
+        <div class="inspector-header">
+          <div>
+            <p class="context-label">检查器</p>
+            <h2>CAM 参数</h2>
+          </div>
+          <span class="quality-score">A-</span>
+        </div>
+
+        <section class="parameter-group">
+          <h3>加工模式</h3>
+          <div class="segmented" role="tablist" aria-label="加工模式">
+            <button class="is-active" type="button" data-mode="lathe">车削模式</button>
+            <button type="button" data-mode="mill">铣削模式</button>
+          </div>
+        </section>
+
+        <section class="parameter-group">
+          <h3>刀具与进给</h3>
+          <label class="control-row">
+            <span>刀具直径</span>
+            <input id="toolDiameter" type="number" min="0.1" max="100" step="0.1" value="6.0" />
+            <em>mm</em>
+          </label>
+          <label class="control-row">
+            <span>主轴转速</span>
+            <input id="spindleInput" type="number" min="100" max="60000" step="500" value="12000" />
+            <em>rpm</em>
+          </label>
+          <label class="control-row">
+            <span>进给速度</span>
+            <input id="feedInput" type="number" min="1" max="10000" step="50" value="300" />
+            <em>mm/min</em>
+          </label>
+          <label class="slider-row">
+            <span>切削深度</span>
+            <input id="depthInput" type="range" min="-10" max="0" step="0.1" value="-1" />
+            <strong id="depthReadout">-1.0 mm</strong>
+          </label>
+          <label class="slider-row">
+            <span>安全高度</span>
+            <input id="safeHeightInput" type="range" min="0.5" max="30" step="0.5" value="5" />
+            <strong id="safeHeightReadout">5.0 mm</strong>
+          </label>
+        </section>
+
+        <section class="parameter-group">
+          <h3>工程策略</h3>
+          <label class="select-row">
+            <span>轮廓方向</span>
+            <select>
+              <option>自动</option>
+              <option>顺时针</option>
+              <option>逆时针</option>
+            </select>
+          </label>
+          <label class="select-row">
+            <span>圆弧输出</span>
+            <select>
+              <option>G2/G3 圆弧</option>
+              <option>折线近似</option>
+            </select>
+          </label>
+          <label class="select-row">
+            <span>图层选择</span>
+            <select>
+              <option>全部图层</option>
+              <option>外轮廓切削</option>
+              <option>圆弧插补</option>
+            </select>
+          </label>
+          <label class="switch-row">
+            <span>坐标归零</span>
+            <input type="checkbox" checked />
+          </label>
+        </section>
+
+        <section class="parameter-group warnings">
+          <div class="section-header">
+            <h3>刀路质量检查</h3>
+            <span class="counter warn">2</span>
+          </div>
+          <div class="warning-row">
+            <strong>圆弧半径偏差</strong>
+            <span>第 N007 行 I/K 偏移需复核</span>
+          </div>
+          <div class="warning-row">
+            <strong>安全高度偏低</strong>
+            <span>Z5.0 对夹具余量可能不足</span>
+          </div>
+        </section>
+      </aside>
+    </div>
+
+    <div class="toast" id="toast" role="status" aria-live="polite">就绪</div>
+    <script src="./app.js"></script>
+  </body>
+</html>
